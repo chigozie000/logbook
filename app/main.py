@@ -1,0 +1,75 @@
+"""
+Application entrypoint.
+
+Creates the FastAPI app, registers the rate limiter, and includes every
+router. Run locally with:
+
+    uvicorn app.main:app --reload
+
+In production, database tables should be created via Alembic
+migrations (``alembic upgrade head``), not by calling
+``Base.metadata.create_all`` — that helper is left available in
+``app.database`` only for quick local experimentation and tests.
+"""
+
+from fastapi import FastAPI
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
+
+from app.core.rate_limit import limiter
+from app.routers import (
+    auth_institution,
+    auth_refresh,
+    auth_student,
+    institution_logbooks,
+    institution_students,
+    student_centers,
+    student_entries,
+    student_logbooks,
+    student_units,
+    supervisors,
+    verification,
+)
+
+app = FastAPI(
+    title="Digital Clinical Logbook System",
+    description=(
+        "Lets students record clinical training and professional-practice "
+        "entries, have logbooks reviewed and locked by their institution, "
+        "and share a time-limited link that lets any authorized third "
+        "party verify a logbook is genuine and unaltered."
+    ),
+    version="1.0.0",
+)
+
+# --- Rate limiting ---
+app.state.limiter = limiter
+app.add_middleware(SlowAPIMiddleware)
+
+
+@app.exception_handler(RateLimitExceeded)
+async def rate_limit_handler(request, exc):  # noqa: ANN001, ARG001
+    """Return a clear 429 response when a client exceeds a configured rate limit."""
+    from fastapi.responses import JSONResponse
+
+    return JSONResponse(status_code=429, content={"detail": "Too many requests. Please try again shortly."})
+
+
+# --- Routers ---
+app.include_router(auth_institution.router)
+app.include_router(auth_student.router)
+app.include_router(auth_refresh.router)
+app.include_router(institution_students.router)
+app.include_router(institution_logbooks.router)
+app.include_router(student_units.router)
+app.include_router(student_centers.router)
+app.include_router(supervisors.router)
+app.include_router(student_logbooks.router)
+app.include_router(student_entries.router)
+app.include_router(verification.router)
+
+
+@app.get("/health", tags=["Health"])
+def health_check() -> dict:
+    """Basic liveness check used by uptime monitors / load balancers."""
+    return {"status": "ok"}
