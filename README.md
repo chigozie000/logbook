@@ -67,6 +67,29 @@ tests/                    Test suite
    python -c "import secrets; print(secrets.token_urlsafe(64))"
    ```
 
+
+**.env.example**
+```bash
+  database_url: str
+
+  jwt_secret: str
+  hmac_secret: str
+
+  access_token_expire_minutes: int = 45
+  refresh_token_expire_days: int = 7
+
+  verification_link_expire_days: int = 30
+
+  smtp_host: str = "localhost"
+  smtp_port: int = 587
+  smtp_username: str = ""
+  smtp_password: str = ""
+  email_from: str = "Digital Logbook <no-reply@example.com>"
+  ENVIRONMENT: str
+  ```
+
+
+
 3. **Create the PostgreSQL database**
 
    ```sql
