@@ -68,33 +68,35 @@ tests/                    Test suite
    ```
 
 
-**.env.example**
-```bash
-  database_url: str
+    **.env.example**
+    ```bash
+      database_url: str
 
-  jwt_secret: str
-  hmac_secret: str
+      jwt_secret: str
+      hmac_secret: str
 
-  access_token_expire_minutes: int = 45
-  refresh_token_expire_days: int = 7
+      access_token_expire_minutes: int
+      refresh_token_expire_days: int
 
-  verification_link_expire_days: int = 30
+      verification_link_expire_days: int
 
-  smtp_host: str = "localhost"
-  smtp_port: int = 587
-  smtp_username: str = ""
-  smtp_password: str = ""
-  email_from: str = "Digital Logbook <no-reply@example.com>"
-  ENVIRONMENT: str
-  ```
+      smtp_host: str --- "localhost"
+      smtp_port: int  ----use defaut smtp port
+      smtp_username: str 
+      smtp_password: str 
+      email_from: str 
+      ENVIRONMENT: str
+      ```
 
 
 
 3. **Create the PostgreSQL database**
 
    ```sql
-   CREATE DATABASE digital_logbook;
-   CREATE USER logbook_user WITH PASSWORD 'logbook_pass';
+   CREATE USER logbook_user WITH PASSWORD 'logbook_user_password';  ----replace logbook user and logbook user password with  yours
+   CREATE DATABASE digital_logbook OWNER logbook_user;
+   REVOKE CONNECT ON DATABASE digital_logbook FROM PUBLIC;
+   GRANT CONNECT ON DATABASE digital_logbook TO logbook_user;
    GRANT ALL PRIVILEGES ON DATABASE digital_logbook TO logbook_user;
    ```
 
