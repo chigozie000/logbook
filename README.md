@@ -58,15 +58,9 @@ tests/                    Test suite
 
 2. **Configure environment variables**
 
-   Copy `.env.example` to `.env` and fill in real values — in
+   Copy `.env.example` bellow, create `.env` past it inside it, and fill in real values — in
    particular, generate two long, random, *different* strings for
    `JWT_SECRET` and `HMAC_SECRET`:
-
-   ```bash
-   cp .env.example .env
-   python -c "import secrets; print(secrets.token_urlsafe(64))"
-   ```
-
 
     **.env.example**
     ```bash
