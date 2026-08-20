@@ -19,5 +19,5 @@ def ensure_role(payload: dict, expected_role: Role) -> None:
     if payload.get("role") != expected_role.value:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"This action requires a {expected_role.value} account",
+            detail=f"Access denied",
         )

@@ -15,6 +15,7 @@ migrations (``alembic upgrade head``), not by calling
 from fastapi import FastAPI
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
+import logging
 
 from app.core.rate_limit import limiter
 from app.routers import (
@@ -30,6 +31,7 @@ from app.routers import (
     supervisors,
     verification,
 )
+from .logger import set_logger
 
 app = FastAPI(
     title="Digital Clinical Logbook System",
@@ -42,9 +44,14 @@ app = FastAPI(
     version="1.0.0",
 )
 
+set_logger()
+logger= logging.getLogger(__name__)
+
 # --- Rate limiting ---
 app.state.limiter = limiter
 app.add_middleware(SlowAPIMiddleware)
+
+logger.info("application started",extra={"kk":"jj"})
 
 
 @app.exception_handler(RateLimitExceeded)
