@@ -119,6 +119,7 @@ tests/                    Test suite
 | Argon2 (auto per-password salt) | Password storage | `app/services/password_service.py` |
 | `JWT_SECRET` | Signing/verifying login & refresh tokens | `app/services/jwt_service.py` |
 | `HMAC_SECRET` | Logbook `integrity_hash` (tamper-evidence) | `app/services/hmac_service.py` |
+| `CSRF_SECRET` | authentication  | `app/services/csrf_secret` |
 
 Never reuse one of these for another purpose — a leak of one should
 never compromise the others.
