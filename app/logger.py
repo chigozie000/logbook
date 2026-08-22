@@ -7,9 +7,9 @@ def set_logger():
     logger= logging.getLogger()
     logger.setLevel(logging.DEBUG)
 
-    handler=RotatingFileHandler(filename="logs/app.log",maxBytes=1024*1024*2,backupCount=5,mode="a")
+    handler=RotatingFileHandler(filename="logs/app.log",maxBytes=1024*20,backupCount=5,mode="a")
 
-    formatter= jsonlogger.JsonFormatter("%(asctime)s | %(name)s | %(func_name)s")
+    formatter= jsonlogger.JsonFormatter("%(asctime)s | %(name)s | %(funcName)s | %(levelname)s | %(message)s")
 
     handler.setFormatter(formatter)
 

@@ -6,6 +6,13 @@ from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict, EmailStr
 
 
+class InstitutionIn(BaseModel):
+    """for registration of  an institution."""
+
+    name: str
+    email: EmailStr
+    password: str
+
 class InstitutionOut(BaseModel):
     """Public-safe representation of an institution."""
 

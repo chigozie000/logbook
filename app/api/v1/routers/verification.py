@@ -101,7 +101,9 @@ _NO_DATA_OUTCOMES = {
 @router.get("/verify/{token}", response_model=PublicVerificationResult)
 @limiter.limit(VERIFY_TOKEN_RATE_LIMIT)
 def verify_logbook_by_token(
-    request: Request, token: str, db: Session = Depends(get_db)
+    request: Request, 
+    token: str, 
+    db: Session = Depends(get_db)
 ) -> PublicVerificationResult:
     """
     Public, unauthenticated verification endpoint.

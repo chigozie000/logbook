@@ -55,12 +55,14 @@ class Base(BaseSettings):
 class Production(Base):
   """application settings unique to production environment"""
   debug: bool=False
+  cookie_secure:bool =True
 
 
 
 class Development(Base):
   """application settings unique to development/production environment"""
   debug: bool=True
+  cookie_secure:bool =False
 
 
 class Enviroment(BaseSettings):

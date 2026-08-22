@@ -14,7 +14,7 @@ verification token in its URL path.
 
 import uuid
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
@@ -28,9 +28,11 @@ from app.services.jwt_service import Role, TokenType, decode_token
 # both student and institution tokens are accepted by the same bearer scheme.
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/student/login", auto_error=True)
 
-
+# dependency for checking current student
 def get_current_student(
-    token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)
+    request: Request,
+    token: str = Depends(oauth2_scheme), 
+    db: Session = Depends(get_db)
 ) -> Student:
     """Resolve the authenticated Student from a bearer access token, or 401/403."""
     payload = decode_token(token, expected_type=TokenType.ACCESS)
@@ -42,10 +44,15 @@ def get_current_student(
     return student
 
 
+
+
+##  dependency for current instution
 def get_current_institution(
-    token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)
+    request: Request,
+    db: Session = Depends(get_db)
 ) -> Institution:
     """Resolve the authenticated Institution from a bearer access token, or 401/403."""
+    token= request.cookies.get("access_token")
     payload = decode_token(token, expected_type=TokenType.ACCESS)
     ensure_role(payload, Role.INSTITUTION)
 

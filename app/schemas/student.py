@@ -18,14 +18,14 @@ class RegNumberVerifyRequest(BaseModel):
 
     institution_id: uuid.UUID
     reg_number: str
-    first_name: str
-    last_name: str
-    date_of_birth: date
 
 
 class RegNumberVerifyResponse(BaseModel):
     """Result of a whitelist match check."""
 
+    first_name: str | None = None
+    last_name: str | None = None
+    date_of_birth: date | None = None
     eligible: bool
     eligible_student_id: uuid.UUID | None = None
 

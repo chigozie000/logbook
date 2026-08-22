@@ -7,8 +7,11 @@ another student already added, and only falls back to creating a new
 record if no match exists.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
+from sqlalchemy import select
+from typing import Sequence
+import logging
 
 from app.database import get_db
 from app.dependencies import get_current_student
@@ -16,11 +19,21 @@ from app.models.student import Student
 from app.models.supervisor import Supervisor
 from app.schemas.supervisor import SupervisorCreate, SupervisorOut
 
+
+## instanciation
 router = APIRouter(prefix="/supervisors", tags=["Supervisors"])
+logger = logging.getLogger(__name__)
 
 
+
+### ################3 endpoints that get supervisor by license number
 @router.get("", response_model=SupervisorOut | None)
-def lookup_supervisor(license_number: str, db: Session = Depends(get_db)) -> Supervisor | None:
+def lookup_supervisor(
+    request: Request,
+    license_number: str, 
+     student: Student = Depends(get_current_student),
+    db: Session = Depends(get_db)
+    ) -> Supervisor | None:
     """
     Look up a supervisor by license number.
 
@@ -29,15 +42,28 @@ def lookup_supervisor(license_number: str, db: Session = Depends(get_db)) -> Sup
     expected to fall through to ``POST /supervisors`` in that case,
     not treat it as an error.
     """
-    return (
-        db.query(Supervisor)
-        .filter(Supervisor.license_number == license_number, Supervisor.is_active.is_(True))
-        .first()
-    )
+    try:
+        return (
+            db.execute(select(Supervisor)
+            .where(Supervisor.license_number == license_number, Supervisor.is_active.is_(True))
+            ).scalar_one_or_none()
+        )
+    except Exception as e:
+        logger.debug("a problem occured", extra={
+            "student": student.full_name,
+            "request_id": request.state.request_id,
+            "reg_no": student.reg_number,
+            "reason": e
+        })
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="An error occoured")
 
 
+
+
+###v#################### endpoint for adding new supervisor if not existing##########################################
 @router.post("", response_model=SupervisorOut, status_code=status.HTTP_201_CREATED)
 def create_supervisor(
+    request: Request,
     body: SupervisorCreate,
     student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
@@ -50,15 +76,24 @@ def create_supervisor(
     number outright rather than silently returning the existing row,
     so the client's lookup-then-create flow stays explicit.
     """
-    existing = db.query(Supervisor).filter(Supervisor.license_number == body.license_number).first()
+    existing = db.execute(select(Supervisor).where(Supervisor.license_number == body.license_number)).scalar_one_or_none()
     if existing:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="A supervisor with this license number already exists — use it instead of creating a new one",
         )
 
-    supervisor = Supervisor(created_by_student_id=student.id, **body.model_dump())
-    db.add(supervisor)
-    db.commit()
+    try:
+        supervisor = Supervisor(created_by_student_id=student.id, **body.model_dump())
+        db.add(supervisor)
+        db.commit()
+    except Exception as e:
+        logger.debug("a problem occured", extra={
+            "student": student.full_name,
+            "request_id": request.state.request_id,
+            "reg_no": student.reg_number,
+            "reason": e
+        })
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="An error occoured")
     db.refresh(supervisor)
     return supervisor
