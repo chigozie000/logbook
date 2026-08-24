@@ -20,9 +20,11 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select
 import logging
 from typing import Annotated
+from redis import Redis
 
 from app.core.rate_limit import LOGIN_RATE_LIMIT, REG_NUMBER_CHECK_RATE_LIMIT, limiter
-from app.database import get_db
+from app.database.postgres_db import get_db
+from app.database.redis_db import get_redis
 from app.models.eligible_student import EligibleStudent
 from app.models.logbook import Logbook, LogbookType
 from app.models.student import Student
@@ -43,13 +45,14 @@ logger=logging.getLogger(__name__)
 
 
 
-############################### verify regnumber route############################################3
+############################### verify regnumber route ############################################3
 @router.post("/verify-reg-number", response_model=RegNumberVerifyResponse)
 @limiter.limit(REG_NUMBER_CHECK_RATE_LIMIT)
 def verify_reg_number(
     request: Request,
     body: Annotated[RegNumberVerifyRequest, Form(title="student verify reg form", description="formData: ")], 
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    rd: Redis = Depends(get_redis)
 ) -> RegNumberVerifyResponse:
     """
     Step 1 of registration: check the applicant against the whitelist.
@@ -67,6 +70,10 @@ def verify_reg_number(
             "reg_number": body.reg_number
         }
     )
+
+    locked=rd.set(f"lock_req_number:{body.reg_number}", "locked", ex=5, nx=True)
+    if not locked:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Request already in progress. Please try again shortly.")
 
     #check eligibility of the student, if not return verification response with no data and eligibility status False
     eligible = db.execute(
@@ -108,8 +115,9 @@ def verify_reg_number(
 @router.post("/register", response_model=StudentOut, status_code=status.HTTP_201_CREATED)
 def register_student(
     request: Request,
-    body: StudentRegisterRequest,
-    db: Session = Depends(get_db)
+    body: Annotated[StudentRegisterRequest, Form(title="student registration form", description="takes FormData: eligible_student_id,email, password")],
+    db: Session = Depends(get_db),
+    rd: Redis = Depends(get_redis)
     ) -> Student:
 
     """Step 2 of registration: set credentials and create the Student account."""
@@ -122,6 +130,11 @@ def register_student(
         }
     )
 
+    # lock registration per student reg_number to avoid race condition
+    locked=rd.set(f"locked_student_registration:{body.email}", "locked", ex=5, nx=True)
+    if not locked:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Request already in progress. Please try again shortly.")
+    
     #check students eligibity if not raise exception
     eligible = db.execute(
         select(EligibleStudent)

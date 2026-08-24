@@ -14,10 +14,12 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 import logging
-from typing import Annotated
+from typing import Annotated, Sequence
+from redis import Redis
 
 from app.core.rate_limit import LOGIN_RATE_LIMIT, limiter
-from app.database import get_db
+from app.database.postgres_db import get_db
+from app.database.redis_db import get_redis
 from app.models.institution import Institution
 from app.config import get_settings
 from app.schemas.auth import LoginRequest, TokenPair
@@ -32,12 +34,49 @@ settings=get_settings()
 
 
 
+
+############################333 endpoint listing all instutions#################################3
+@router.get("", description="endpoint listing all instutions(publick)", response_model=list[InstitutionOut])
+def list_instution(
+    request: Request,
+    inst_filter: str | None= None,
+    db: Session = Depends(get_db)
+    )-> Sequence[Institution]:
+    """_list all registered instutions useful in user reg number verification and registration_
+
+    Args:
+        request (Request): _http request_
+
+    Returns:
+        _list_: _list of instutions_
+    """
+    try:
+        stmt= (
+            select(Institution, Institution.id, Institution.name)
+        )
+        if inst_filter:
+            instutions= db.execute(stmt.where(Institution.name.ilike(f"{inst_filter}%"))).scalars()
+        else:
+            instutions= db.execute(stmt).scalars()
+    except Exception as e:
+        logger.debug("an error occured", extra={
+            "error": e
+        })
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="An error occoured")
+    
+    return instutions.all()
+
+
+
+
+
 ################################### instution registration endpoint ##############################################
 @router.post("/register", response_model=InstitutionOut, status_code=status.HTTP_201_CREATED)
 def register_institution(
     req:Request, 
     data: Annotated[InstitutionIn, Form(title="instution registration form", description="takes FormData: name, email, password")], 
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    rd: Redis = Depends(get_redis)
 ) -> Institution:
     """Create a new institution account. See module docstring re: production gating."""
     # log request reception
@@ -51,8 +90,12 @@ def register_institution(
         }
     )
 
-    # convert pydantic to python dict and store as form
+    # convert pydantic to python dict and store as form and lock redis such that only one request can be processed at a time
     form= data.model_dump()
+
+    locked=rd.set(f"instution_registration_lock:{data.email}", "locked", ex=5, nx=True)
+    if not locked:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Request already in progress. Please try again shortly.")
 
     # check if inst. exist, if yes raise exception otherwise pass
     existing = db.execute(select(Institution).where(Institution.email == form['email'])).scalar_one_or_none()

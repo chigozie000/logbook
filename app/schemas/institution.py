@@ -20,8 +20,8 @@ class InstitutionOut(BaseModel):
 
     id: uuid.UUID
     name: str
-    email: EmailStr
-    created_at: datetime
+    email: EmailStr | None =None
+    created_at: datetime | None = None
 
 
 class EligibleStudentCreate(BaseModel):

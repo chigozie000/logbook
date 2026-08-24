@@ -15,9 +15,12 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
+from sqlalchemy import select
+from typing import Annotated, Sequence
+import logging
 
 from app.core.rate_limit import VERIFY_TOKEN_RATE_LIMIT, limiter
-from app.database import get_db
+from app.database.postgres_db import get_db
 from app.dependencies import get_current_student
 from app.models.institution import Institution
 from app.models.logbook import Logbook
@@ -35,32 +38,57 @@ from app.services.verification_service import (
     create_verification_link,
 )
 
+
+# instantiations
 router = APIRouter(tags=["Verification"])
+logger = logging.getLogger(__name__)
 
 
+
+
+
+##################3 endpoint that generate a verification link for students locked logbook####################################
 @router.post(
     "/student/logbooks/{logbook_id}/verification-link",
     response_model=VerificationLinkOut,
     status_code=status.HTTP_201_CREATED,
 )
 def generate_verification_link(
+    request: Request,
     logbook_id: uuid.UUID,
     student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ) -> VerificationLinkOut:
+    
     """Generate a new 30-day verification link for one of the student's locked logbooks."""
-    logbook = (
-        db.query(Logbook)
-        .filter(Logbook.id == logbook_id, Logbook.student_id == student.id)
-        .first()
-    )
+    try:
+        logbook = (
+            db.execute(select(Logbook)
+            .where(Logbook.id == logbook_id, Logbook.student_id == student.id)
+            ).scalar_one_or_none()
+        )
+    except Exception as e:
+        logger.debug("a problem occured", extra={
+            "student": student.full_name,
+            "request_id": request.state.request_id,
+            "reg_no": student.reg_number,
+            "reason": e
+        })
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="An error occoured")
+
     if logbook is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Logbook not found")
 
     try:
         link = create_verification_link(db, logbook, student.id)
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        logger.debug("a problem occured", extra={
+            "student": student.full_name,
+            "request_id": request.state.request_id,
+            "reg_no": student.reg_number,
+            "reason": exc
+        })
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="An error occoured")
 
     return VerificationLinkOut(
         token=link.token,
@@ -69,23 +97,40 @@ def generate_verification_link(
     )
 
 
+
+
+
+############################### endpoint for revoking verification link########################################################
 @router.delete("/student/verification-links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
 def revoke_verification_link(
+    request:Request,
     link_id: uuid.UUID,
     student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
 ) -> None:
     """Revoke a verification link early, before its natural 30-day expiry."""
-    link = (
-        db.query(VerificationLink)
-        .filter(VerificationLink.id == link_id, VerificationLink.created_by_student_id == student.id)
-        .first()
-    )
+    try:
+        link = (
+            db.execute(select(VerificationLink)
+            .where(VerificationLink.id == link_id, VerificationLink.created_by_student_id == student.id)
+            ).scalar_one_or_none()
+        )
+    except ValueError as exc:
+        logger.debug("a problem occured", extra={
+            "student": student.full_name,
+            "request_id": request.state.request_id,
+            "reg_no": student.reg_number,
+            "reason": exc
+        })
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="An error occoured")
+
     if link is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Verification link not found")
 
     link.revoked = True
     db.commit()
+
+
 
 
 # --- Outcomes for which no logbook data is safe or meaningful to return ---
@@ -98,6 +143,10 @@ _NO_DATA_OUTCOMES = {
 }
 
 
+
+
+
+# ######################### endpoint for handling public verification ########################################33
 @router.get("/verify/{token}", response_model=PublicVerificationResult)
 @limiter.limit(VERIFY_TOKEN_RATE_LIMIT)
 def verify_logbook_by_token(
@@ -120,17 +169,29 @@ def verify_logbook_by_token(
     outcome, link = check_verification_link(db, token)
 
     if outcome in _NO_DATA_OUTCOMES:
-        return PublicVerificationResult(outcome=outcome)
+        return PublicVerificationResult(
+            outcome=outcome,
+            message= "Note this Logbook may have not been approved by host instution or rejected and sent back to student for correction."
+            )
 
     # outcome is VERIFIED at this point — safe to load and return data.
-    logbook = db.query(Logbook).filter(Logbook.id == link.logbook_id).first()
-    student = db.query(Student).filter(Student.id == logbook.student_id).first()
-    institution = db.query(Institution).filter(Institution.id == student.institution_id).first()
-    entries = (
-        db.query(LogbookEntry)
-        .filter(LogbookEntry.logbook_id == logbook.id)
-        .all()
-    )
+    try:
+        logbook = db.execute(select(Logbook).where(Logbook.id == link.logbook_id)).scalar_one_or_none()
+        student = db.execute(select(Student).filter(Student.id == logbook.student_id)).scalar_one_or_none()
+        institution = db.execute(select(Institution).filter(Institution.id == student.institution_id)).scalar_one_or_none()
+        entries = (
+            db.execute(select(LogbookEntry)
+            .filter(LogbookEntry.logbook_id == logbook.id)
+            ).scalars().all()
+        )
+    except ValueError as exc:
+        logger.debug("a problem occured", extra={
+            "request_id": request.state.request_id,
+            "token": token,
+            "reason": exc
+        })
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="An error occoured")
+    
 
     public_entries = [
         PublicLogbookEntryOut(
@@ -157,4 +218,5 @@ def verify_logbook_by_token(
         locked_at=logbook.locked_at,
         link_expires_at=link.expires_at,
         entries=public_entries,
+        message= "Logbook verified by Host Instution and an ultered."
     )

@@ -19,7 +19,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from app.core.security import ensure_role
-from app.database import get_db
+from app.database.postgres_db import get_db
 from app.models.institution import Institution
 from app.models.student import Student
 from app.services.jwt_service import Role, TokenType, decode_token

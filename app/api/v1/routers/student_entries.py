@@ -10,12 +10,14 @@ through the institution's ``PATCH /institution/logbooks/{id}/entries/{entry_id}`
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status, Request
+from redis import Redis
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 import logging
 from typing import Sequence
 
-from app.database import get_db
+from app.database.postgres_db import get_db
+from app.database.redis_db import get_redis
 from app.dependencies import get_current_student
 from app.models.logbook import Logbook
 from app.models.logbook_entry import LogbookEntry
@@ -94,9 +96,15 @@ def create_entry(
     body: LogbookEntryCreate,
     student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
+    rd: Redis= Depends(get_redis)
 ) -> LogbookEntry:
     
     """Add a new entry to one of the student's own logbooks (draft/rejected only)."""
+
+    locked=rd.set(f"locked_center_registration:{student.reg_number}", "locked", ex=5, nx=True)
+    if not locked:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Request already in progress. Please try again shortly.")
+
     logbook = _get_own_logbook(logbook_id, student, db)
     _ensure_editable(logbook)
 
@@ -124,9 +132,16 @@ def update_entry(
     body: LogbookEntryUpdate,
     student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
+    rd: Redis= Depends(get_redis)
 ) -> LogbookEntry:
     
     """Update an entry the student owns, only while its logbook remains editable."""
+
+    locked=rd.set(f"locked_center_registration:{student.reg_number}", "locked", ex=5, nx=True)
+    if not locked:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Request already in progress. Please try again shortly.")
+    
+
     entry = (
         db.execute(select(LogbookEntry)
         .join(Logbook, Logbook.id == LogbookEntry.logbook_id)

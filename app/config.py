@@ -30,6 +30,7 @@ class Base(BaseSettings):
 
   # --- Database ---
   database_url: str
+  redis_url: str
 
   # --- Secrets ---
   jwt_secret: str

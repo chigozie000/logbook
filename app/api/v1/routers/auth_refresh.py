@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select
 import logging
 
-from app.database import get_db
+from app.database.postgres_db import get_db
 from app.models.institution import Institution
 from app.models.student import Student
 from app.schemas.auth import AccessTokenResponse, RefreshRequest

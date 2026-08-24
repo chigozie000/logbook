@@ -13,6 +13,7 @@ migrations (``alembic upgrade head``), not by calling
 """
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 import logging
@@ -42,9 +43,13 @@ logger= logging.getLogger(__name__)
 # --- Rate limiting ---
 app.state.limiter = limiter
 app.middleware('http')(reuest_id_middleware)
+#app.add_middleware(CORSMiddleware,al)
 app.add_middleware(SlowAPIMiddleware)
 
+
+
 logger.info("application started")
+
 
 
 @app.exception_handler(RateLimitExceeded)
@@ -53,6 +58,7 @@ async def rate_limit_handler(request, exc):  # noqa: ANN001, ARG001
     from fastapi.responses import JSONResponse
 
     return JSONResponse(status_code=429, content={"detail": "Too many requests. Please try again shortly."})
+
 
 
 # --- Routers ---

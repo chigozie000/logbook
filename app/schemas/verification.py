@@ -55,3 +55,4 @@ class PublicVerificationResult(BaseModel):
     locked_at: datetime | None = None
     link_expires_at: datetime | None = None
     entries: list[PublicLogbookEntryOut] | None = None
+    message: str

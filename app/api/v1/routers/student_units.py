@@ -6,8 +6,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select
 from typing import Sequence
 import logging
+from redis import Redis
 
-from app.database import get_db
+from app.database.postgres_db import get_db
+from app.database.redis_db import get_redis
 from app.dependencies import get_current_student
 from app.models.student import Student
 from app.models.unit import Unit
@@ -46,9 +48,14 @@ def create_unit(
     request: Request,
     body: UnitCreate, 
     student: Student = Depends(get_current_student), 
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    rd: Redis= Depends(get_redis) 
 ) -> Unit:
     """Create a new reusable unit for this student."""
+    locked=rd.set(f"locked_center_registration:{student.reg_number}", "locked", ex=5, nx=True)
+    if not locked:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Request already in progress. Please try again shortly.")
+    
     try:
         unit = Unit(student_id=student.id, name=body.name)
         db.add(unit)

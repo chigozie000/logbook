@@ -8,7 +8,7 @@ from sqlalchemy import DateTime, Enum, ForeignKey, String, UniqueConstraint, fun
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.database import Base
+from app.database.postgres_db import Base
 
 
 class LogbookType(str, enum.Enum):

@@ -65,6 +65,7 @@ tests/                    Test suite
     **.env.example**
     ```bash
       database_url: str
+      redis_url: str
 
       jwt_secret: str
       hmac_secret: str

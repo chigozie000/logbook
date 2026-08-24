@@ -20,8 +20,10 @@ from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 import logging
+from redis import Redis
 
-from app.database import get_db
+from app.database.postgres_db import get_db
+from app.database.redis_db import get_redis
 from app.dependencies import get_current_institution
 from app.models.institution import Institution
 from app.models.logbook import Logbook, LogbookStatus
@@ -130,6 +132,7 @@ def get_logbook(
     return _get_owned_logbook(logbook_id, institution, db)
 
 
+
 #3################################  endpoint for approving a logbook #############################################333
 @router.post("/{logbook_id}/approve", response_model=LogbookOut)
 def approve_logbook(
@@ -147,7 +150,7 @@ def approve_logbook(
     entries — only the institution can, via ``update_locked_entry`` below.
     """
     logger.info(
-        "aprroving logbook  ",
+        "approving logbook and locking it",
         extra={
             "request type":"Logbook Approval",
             "logbook_id": logbook_id,
@@ -253,7 +256,7 @@ def reject_logbook(
 
 
 
-## ##################################endpoint for updating entry##############################################################
+## ################################## endpoint for updating entry ##############################################################
 @router.patch("/{logbook_id}/entries/{entry_id}", response_model=LogbookEntryOut)
 def update_locked_entry(
     request:Request,
@@ -262,6 +265,7 @@ def update_locked_entry(
     body: LogbookEntryUpdate,
     institution: Institution = Depends(get_current_institution),
     db: Session = Depends(get_db),
+    rd: Redis = Depends(get_redis)
 ) -> LogbookEntry:
     """
     Correct an entry on a logbook that has already been locked.
@@ -281,6 +285,12 @@ def update_locked_entry(
             "email": institution.email,
         }
     )
+
+    # lock registration per student reg_number to avoid race condition
+    locked=rd.set(f"lock_entries:{entry_id}", "locked", ex=5, nx=True)
+    if not locked:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Request already in progress. Please try again shortly.")
+
     # get the logbook
     logbook = _get_owned_logbook(logbook_id, institution, db)
     if logbook.status != LogbookStatus.LOCKED:

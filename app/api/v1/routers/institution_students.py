@@ -6,8 +6,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select
 from typing import Sequence
 import logging
+from redis import Redis
 
-from app.database import get_db
+from app.database.postgres_db import get_db
+from app.database.redis_db import get_redis
 from app.dependencies import get_current_institution
 from app.models.eligible_student import EligibleStudent
 from app.models.institution import Institution
@@ -22,13 +24,14 @@ logger=logging.getLogger(__name__)
 
 
 
-################################## student white list endpoint #####################################3
+################################## student white listing endpoint #####################################3
 @router.post("/eligible-students", response_model=EligibleStudentOut, status_code=201)
 def add_eligible_student(
     request: Request,
     body: EligibleStudentCreate,
     institution: Institution = Depends(get_current_institution),
     db: Session = Depends(get_db),
+    rd: Redis= Depends(get_redis)
 ) -> EligibleStudent:
     """Whitelist a student by registration number, ahead of them self-registering."""
     logger.info("white listing  student", extra={
@@ -37,6 +40,11 @@ def add_eligible_student(
         "reg_no": EligibleStudentCreate.reg_number,
         "request_type": "Student Whitelisting"
     })
+
+    locked=rd.set(f"locked_student_registration:{body.reg_number}", "locked", ex=5, nx=True)
+    if not locked:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Request already in progress. Please try again shortly.")
+
     try:
         eligible = EligibleStudent(institution_id=institution.id, **body.model_dump())
     except Exception as e:

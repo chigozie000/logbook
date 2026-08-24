@@ -8,7 +8,7 @@ from sqlalchemy import select
 import logging
 from typing import Sequence
 
-from app.database import get_db
+from app.database.postgres_db import get_db
 from app.dependencies import get_current_student
 from app.models.logbook import Logbook, LogbookStatus
 from app.models.student import Student
@@ -26,7 +26,7 @@ def _get_own_logbook(logbook_id: uuid.UUID, student: Student, db: Session) -> Lo
     try:
         logbook = (
             db.execute(select(Logbook)
-            .filter(Logbook.id == logbook_id, Logbook.student_id == student.id)
+            .where(Logbook.id == logbook_id, Logbook.student_id == student.id)
             ).scalar_one_or_none()
         )
     except Exception as e:
@@ -51,7 +51,7 @@ def list_my_logbooks(
     
     """Return the student's school and professional logbooks with their current status."""
     try:
-        return db.execute(select(Logbook).filter(Logbook.student_id == student.id)).scalars().all()
+        return db.execute(select(Logbook).where(Logbook.student_id == student.id)).scalars().all()
     except Exception as e:
         logger.debug("a problem occured", extra={
             "student": student.full_name,

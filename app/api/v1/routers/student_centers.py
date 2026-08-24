@@ -6,8 +6,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select
 import logging
 from typing import Sequence
+from redis import Redis
 
-from app.database import get_db
+from app.database.postgres_db import get_db
+from app.database.redis_db import get_redis
 from app.dependencies import get_current_student
 from app.models.clinical_center import ClinicalCenter
 from app.models.student import Student
@@ -20,7 +22,7 @@ logger= logging.getLogger(__name__)
 
 
 
-#######333 endpoint for students  ones###########################################3
+#######333 endpoint for students  centers list###########################################3
 @router.get("", response_model=list[ClinicalCenterOut])
 def list_centers(
     request: Request,
@@ -48,6 +50,7 @@ def list_centers(
 
 
 
+
 #################### endpoint for registering or adding center per student ###################################3
 @router.post("", response_model=ClinicalCenterOut, status_code=201)
 def create_center(
@@ -55,6 +58,7 @@ def create_center(
     body: ClinicalCenterCreate,
     student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
+    rd: Redis= Depends(get_redis)
 ) -> ClinicalCenter:
     """
     Create a new clinical center for this student.
@@ -63,6 +67,11 @@ def create_center(
     facility registration numbers are inconsistent across Nigerian
     states/local governments, so each student's list is independent by design.
     """
+
+    locked=rd.set(f"locked_center_registration:{student.reg_number}", "locked", ex=5, nx=True)
+    if not locked:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Request already in progress. Please try again shortly.")
+
     try:
         center = ClinicalCenter(student_id=student.id, **body.model_dump())
         db.add(center)

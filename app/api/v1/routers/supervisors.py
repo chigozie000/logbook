@@ -8,12 +8,14 @@ record if no match exists.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, status, Request
+from redis import Redis
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 from typing import Sequence
 import logging
 
-from app.database import get_db
+from app.database.postgres_db import get_db
+from app.database.redis_db import get_redis
 from app.dependencies import get_current_student
 from app.models.student import Student
 from app.models.supervisor import Supervisor
@@ -31,7 +33,7 @@ logger = logging.getLogger(__name__)
 def lookup_supervisor(
     request: Request,
     license_number: str, 
-     student: Student = Depends(get_current_student),
+    student: Student = Depends(get_current_student),
     db: Session = Depends(get_db)
     ) -> Supervisor | None:
     """
@@ -43,7 +45,7 @@ def lookup_supervisor(
     not treat it as an error.
     """
     try:
-        return (
+        supervisor= (
             db.execute(select(Supervisor)
             .where(Supervisor.license_number == license_number, Supervisor.is_active.is_(True))
             ).scalar_one_or_none()
@@ -57,6 +59,10 @@ def lookup_supervisor(
         })
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="An error occoured")
 
+    if not supervisor:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No supervisor with such license number try adding the supervisor")
+    return supervisor
+
 
 
 
@@ -67,6 +73,7 @@ def create_supervisor(
     body: SupervisorCreate,
     student: Student = Depends(get_current_student),
     db: Session = Depends(get_db),
+    rd: Redis= Depends(get_redis)
 ) -> Supervisor:
     """
     Create a new global supervisor record.
@@ -76,7 +83,21 @@ def create_supervisor(
     number outright rather than silently returning the existing row,
     so the client's lookup-then-create flow stays explicit.
     """
-    existing = db.execute(select(Supervisor).where(Supervisor.license_number == body.license_number)).scalar_one_or_none()
+    locked=rd.set(f"locked_center_registration:{student.reg_number}", "locked", ex=5, nx=True)
+    if not locked:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Request already in progress. Please try again shortly.")
+    
+    try:
+        existing = db.execute(select(Supervisor).where(Supervisor.license_number == body.license_number)).scalar_one_or_none()
+    except Exception as e:
+        logger.debug("a problem occured", extra={
+            "student": student.full_name,
+            "request_id": request.state.request_id,
+            "reg_no": student.reg_number,
+            "reason": e
+        })
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="An error occoured")
+    
     if existing:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
