@@ -38,7 +38,7 @@ app/
 ├── dependencies.py       get_current_student / get_current_institution
 ├── models/              SQLAlchemy ORM models
 ├── schemas/             Pydantic request/response models
-├── routers/              Route definitions, grouped by resource
+├── api/                 versioned Route definitions, grouped by resource
 ├── services/             Business logic (password, JWT, HMAC, email, verification)
 ├── core/                Rate limiting & role-check helpers
 └── utils/               Canonical JSON serialization (used by hmac_service)
